@@ -19,7 +19,9 @@ namespace Brightness
         private BrightnessController brightnessController;
         private ContextMenuStrip trayContextMenu;
         private NotifyIcon trayIcon;
+        private Timer brightnessUpdateTimer;
         private bool isUpdatingScreenList;
+        private bool brightnessUpdatePending;
         private bool exitRequested;
 
         public BrightnessForm()
@@ -27,6 +29,9 @@ namespace Brightness
             InitializeComponent();
             Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
             screenComboBox.DisplayMember = "DisplayName";
+            brightnessUpdateTimer = new Timer(components);
+            brightnessUpdateTimer.Interval = 100;
+            brightnessUpdateTimer.Tick += brightnessUpdateTimer_Tick;
             ApplyWindowsTheme();
             InitializeTrayIcon();
             RefreshScreenList(Screen.PrimaryScreen == null ? null : Screen.PrimaryScreen.DeviceName);
@@ -65,6 +70,7 @@ namespace Brightness
 
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
+            brightnessUpdateTimer.Stop();
             if (brightnessController != null)
             {
                 brightnessController.Dispose();
@@ -82,6 +88,8 @@ namespace Brightness
             if (isUpdatingScreenList)
                 return;
 
+            brightnessUpdateTimer.Stop();
+            brightnessUpdatePending = false;
             if (brightnessController != null)
             {
                 brightnessController.Dispose();
@@ -98,9 +106,9 @@ namespace Brightness
             try
             {
                 brightnessController = new BrightnessController(option.Screen);
-                trackBar1.Value = (int)Math.Round(brightnessController.GetBrightnessPercent() * 10);
-                trackBar1.Enabled = true;
+                colorSlider.Value = (int)Math.Round(brightnessController.GetBrightnessPercent() * 10);
                 UpdatePercentLabel();
+                colorSlider.Enabled = true;
                 statusLabel.Text = string.Empty;
             }
             catch (InvalidOperationException exception)
@@ -255,10 +263,10 @@ namespace Brightness
             BringToFront();
         }
 
-        private void trackBar1_Scroll(object sender, EventArgs e)
+        private void colorSlider_ValueChanged(object sender, EventArgs e)
         {
             UpdatePercentLabel();
-            SetSelectedScreenBrightness();
+            ScheduleBrightnessUpdate();
         }
 
         private void SetSelectedScreenBrightness()
@@ -268,7 +276,7 @@ namespace Brightness
 
             try
             {
-                brightnessController.SetBrightnessPercent(trackBar1.Value / 10.0);
+                brightnessController.SetBrightnessPercent(colorSlider.Value / 10.0);
                 statusLabel.Text = string.Empty;
             }
             catch (InvalidOperationException exception)
@@ -277,16 +285,38 @@ namespace Brightness
             }
         }
 
+        private void ScheduleBrightnessUpdate()
+        {
+            if (brightnessController == null)
+                return;
+
+            brightnessUpdatePending = true;
+            if (!brightnessUpdateTimer.Enabled)
+                brightnessUpdateTimer.Start();
+        }
+
+        private void brightnessUpdateTimer_Tick(object sender, EventArgs e)
+        {
+            brightnessUpdateTimer.Stop();
+            if (!brightnessUpdatePending)
+                return;
+
+            brightnessUpdatePending = false;
+            SetSelectedScreenBrightness();
+        }
+
         private void SetUnavailable(string message)
         {
-            trackBar1.Enabled = false;
+            brightnessUpdateTimer.Stop();
+            brightnessUpdatePending = false;
+            colorSlider.Enabled = false;
             percentLabel.Text = "--%";
             statusLabel.Text = message;
         }
 
         private void UpdatePercentLabel()
         {
-            percentLabel.Text = (trackBar1.Value / 10.0).ToString("0.0") + "%";
+            percentLabel.Text = (colorSlider.Value / 10.0).ToString("0.0") + "%";
         }
 
         private sealed class ScreenOption
