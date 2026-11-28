@@ -10,6 +10,7 @@
     <AppDesignerFolder>Properties</AppDesignerFolder>
     <RootNamespace>Brightness</RootNamespace>
     <AssemblyName>Brightness</AssemblyName>
+    <ApplicationIcon>Brightness.ico</ApplicationIcon>
     <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
     <FileAlignment>512</FileAlignment>
     <TargetFrameworkProfile  />
@@ -42,9 +43,14 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Brightness.cs" />
+    <Compile Include="BrightnessController.cs" />
+    <Compile Include="BrightnessForm.cs" />
+    <Compile Include="BrightnessForm.Designer.cs" />
+    <Compile Include="Program.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>
+    <Content Include="Brightness.ico" />
     <Content Include="LICENSE.txt" />
     <Content Include="README.md" />
   </ItemGroup>
