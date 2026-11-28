@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
@@ -20,15 +21,30 @@ namespace Brightness
         private ContextMenuStrip trayContextMenu;
         private NotifyIcon trayIcon;
         private Timer brightnessUpdateTimer;
-        private bool isUpdatingScreenList;
+        private ScreenInfoCard selectedScreenCard;
+        private readonly Dictionary<string, double> originalBrightnessByScreen =
+            new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         private bool brightnessUpdatePending;
         private bool exitRequested;
+        private bool darkMode;
+        private bool isUpdatingSlider;
+
+        private static readonly Color[] ScreenAccentColors =
+        {
+            Color.FromArgb(0, 156, 217),
+            Color.FromArgb(0, 166, 120),
+            Color.FromArgb(228, 145, 0),
+            Color.FromArgb(184, 91, 190),
+            Color.FromArgb(218, 77, 77)
+        };
 
         public BrightnessForm()
         {
             InitializeComponent();
+            int fixedWidth = Width;
+            MinimumSize = new Size(fixedWidth, MinimumSize.Height);
+            MaximumSize = new Size(fixedWidth, Math.Max(Height, SystemInformation.VirtualScreen.Height));
             Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-            screenComboBox.DisplayMember = "DisplayName";
             brightnessUpdateTimer = new Timer(components);
             brightnessUpdateTimer.Interval = 100;
             brightnessUpdateTimer.Tick += brightnessUpdateTimer_Tick;
@@ -83,11 +99,8 @@ namespace Brightness
             base.OnFormClosed(e);
         }
 
-        private void screenComboBox_SelectedIndexChanged(object sender, EventArgs e)
+        private void screenCard_Selected(object sender, EventArgs e)
         {
-            if (isUpdatingScreenList)
-                return;
-
             brightnessUpdateTimer.Stop();
             brightnessUpdatePending = false;
             if (brightnessController != null)
@@ -96,17 +109,25 @@ namespace Brightness
                 brightnessController = null;
             }
 
-            ScreenOption option = screenComboBox.SelectedItem as ScreenOption;
-            if (option == null)
-            {
-                SetUnavailable("Select a screen.");
-                return;
-            }
+            ScreenInfoCard card = (ScreenInfoCard)sender;
+            selectedScreenCard = card;
+            foreach (Control control in screenListPanel.Controls)
+                ((ScreenInfoCard)control).IsSelected = control == card;
 
             try
             {
-                brightnessController = new BrightnessController(option.Screen);
-                colorSlider.Value = (int)Math.Round(brightnessController.GetBrightnessPercent() * 10);
+                brightnessController = new BrightnessController(card.Screen);
+                double brightness = brightnessController.GetBrightnessPercent();
+                double originalBrightness;
+                originalBrightnessByScreen.TryGetValue(card.Screen.DeviceName, out originalBrightness);
+                isUpdatingSlider = true;
+                colorSlider.Value = (int)Math.Round(brightness * 10);
+                isUpdatingSlider = false;
+                card.SetBrightness(
+                    brightness,
+                    originalBrightnessByScreen.ContainsKey(card.Screen.DeviceName)
+                        ? (double?)originalBrightness
+                        : null);
                 UpdatePercentLabel();
                 colorSlider.Enabled = true;
                 statusLabel.Text = string.Empty;
@@ -137,26 +158,23 @@ namespace Brightness
 
         private void ApplyWindowsTheme()
         {
-            bool darkMode = IsWindowsDarkModeEnabled();
+            darkMode = IsWindowsDarkModeEnabled() && !SystemInformation.HighContrast;
             Color backColor = darkMode ? Color.FromArgb(32, 32, 32) : SystemColors.Control;
             Color foreColor = darkMode ? Color.FromArgb(243, 243, 243) : SystemColors.ControlText;
-            Color inputBackColor = darkMode ? Color.FromArgb(45, 45, 45) : SystemColors.Window;
-            Color inputForeColor = darkMode ? Color.FromArgb(243, 243, 243) : SystemColors.WindowText;
 
             if (SystemInformation.HighContrast)
             {
                 backColor = SystemColors.Control;
                 foreColor = SystemColors.ControlText;
-                inputBackColor = SystemColors.Window;
-                inputForeColor = SystemColors.WindowText;
             }
 
             BackColor = backColor;
             ForeColor = foreColor;
-            screenComboBox.BackColor = inputBackColor;
-            screenComboBox.ForeColor = inputForeColor;
+            screenListPanel.BackColor = backColor;
             percentLabel.ForeColor = foreColor;
             statusLabel.ForeColor = foreColor;
+            foreach (Control control in screenListPanel.Controls)
+                ((ScreenInfoCard)control).SetTheme(darkMode);
 
             ApplyTitleBarTheme();
             Invalidate(true);
@@ -229,28 +247,76 @@ namespace Brightness
         private void RefreshScreenList(string selectedDeviceName)
         {
             Screen[] screens = Screen.AllScreens;
-            isUpdatingScreenList = true;
-            screenComboBox.BeginUpdate();
-            screenComboBox.Items.Clear();
-            int selectedIndex = -1;
-            for (int i = 0; i < screens.Length; i++)
+            selectedScreenCard = null;
+            while (screenListPanel.Controls.Count > 0)
             {
-                ScreenOption option = new ScreenOption(screens[i]);
-                screenComboBox.Items.Add(option);
-                if (option.Screen.DeviceName == selectedDeviceName)
-                    selectedIndex = i;
+                Control oldCard = screenListPanel.Controls[0];
+                screenListPanel.Controls.RemoveAt(0);
+                oldCard.Dispose();
             }
 
-            if (selectedIndex < 0 && screenComboBox.Items.Count > 0)
-                selectedIndex = 0;
-            screenComboBox.SelectedIndex = selectedIndex;
-            screenComboBox.EndUpdate();
-            isUpdatingScreenList = false;
+            ScreenInfoCard cardToSelect = null;
+            for (int i = 0; i < screens.Length; i++)
+            {
+                Screen screen = screens[i];
+                string screenName = string.Format("Display {0}", i + 1);
+                if (screen.Primary)
+                    screenName += " (Primary)";
+                var card = new ScreenInfoCard(
+                    screen,
+                    screenName,
+                    ScreenAccentColors[i % ScreenAccentColors.Length]);
+                card.SetTheme(darkMode);
+                card.Selected += screenCard_Selected;
+                card.Width = GetScreenCardWidth();
+                card.Margin = new Padding(0, 0, 0, 8);
 
-            if (selectedIndex >= 0)
-                screenComboBox_SelectedIndexChanged(screenComboBox, EventArgs.Empty);
+                try
+                {
+                    using (var controller = new BrightnessController(screen))
+                    {
+                        double currentBrightness = controller.GetBrightnessPercent();
+                        double originalBrightness;
+                        if (!originalBrightnessByScreen.TryGetValue(
+                            screen.DeviceName, out originalBrightness))
+                        {
+                            originalBrightness = currentBrightness;
+                            originalBrightnessByScreen.Add(screen.DeviceName, originalBrightness);
+                        }
+
+                        card.SetBrightness(currentBrightness, originalBrightness);
+                    }
+                }
+                catch (InvalidOperationException)
+                {
+                    card.SetBrightness(null, null);
+                }
+
+                screenListPanel.Controls.Add(card);
+                if (screen.DeviceName == selectedDeviceName)
+                    cardToSelect = card;
+            }
+
+            if (cardToSelect == null && screenListPanel.Controls.Count > 0)
+                cardToSelect = (ScreenInfoCard)screenListPanel.Controls[0];
+
+            if (cardToSelect != null)
+                screenCard_Selected(cardToSelect, EventArgs.Empty);
             else
                 SetUnavailable("No screens were found.");
+        }
+
+        private void screenListPanel_Resize(object sender, EventArgs e)
+        {
+            int cardWidth = GetScreenCardWidth();
+            foreach (Control control in screenListPanel.Controls)
+                control.Width = cardWidth;
+        }
+
+        private int GetScreenCardWidth()
+        {
+            return Math.Max(220, screenListPanel.ClientSize.Width -
+                screenListPanel.Padding.Horizontal - SystemInformation.VerticalScrollBarWidth);
         }
 
         private void ShowWindow()
@@ -265,6 +331,9 @@ namespace Brightness
 
         private void colorSlider_ValueChanged(object sender, EventArgs e)
         {
+            if (isUpdatingSlider)
+                return;
+
             UpdatePercentLabel();
             ScheduleBrightnessUpdate();
         }
@@ -277,6 +346,16 @@ namespace Brightness
             try
             {
                 brightnessController.SetBrightnessPercent(colorSlider.Value / 10.0);
+                if (selectedScreenCard != null)
+                {
+                    double originalBrightness;
+                    if (originalBrightnessByScreen.TryGetValue(
+                        selectedScreenCard.Screen.DeviceName, out originalBrightness))
+                    {
+                        selectedScreenCard.SetBrightness(
+                            colorSlider.Value / 10.0, originalBrightness);
+                    }
+                }
                 statusLabel.Text = string.Empty;
             }
             catch (InvalidOperationException exception)
@@ -319,16 +398,5 @@ namespace Brightness
             percentLabel.Text = (colorSlider.Value / 10.0).ToString("0.0") + "%";
         }
 
-        private sealed class ScreenOption
-        {
-            public ScreenOption(Screen screen)
-            {
-                Screen = screen;
-                DisplayName = screen.DeviceName;
-            }
-
-            public Screen Screen { get; private set; }
-            public string DisplayName { get; private set; }
-        }
     }
 }

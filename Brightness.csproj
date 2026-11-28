@@ -45,6 +45,7 @@
     <Compile Include="Brightness.cs" />
     <Compile Include="BrightnessController.cs" />
     <Compile Include="ColorBrightnessSlider.cs" />
+    <Compile Include="ScreenInfoCard.cs" />
     <Compile Include="BrightnessForm.cs" />
     <Compile Include="BrightnessForm.Designer.cs" />
     <Compile Include="Program.cs" />
