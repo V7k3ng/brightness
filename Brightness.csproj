@@ -10,6 +10,7 @@
     <AppDesignerFolder>Properties</AppDesignerFolder>
     <RootNamespace>Brightness</RootNamespace>
     <AssemblyName>Brightness</AssemblyName>
+    <ApplicationIcon>Brightness.ico</ApplicationIcon>
     <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
     <FileAlignment>512</FileAlignment>
     <TargetFrameworkProfile  />
@@ -31,6 +32,7 @@
     <DefineConstants>TRACE</DefineConstants>
     <ErrorReport>prompt</ErrorReport>
     <WarningLevel>4</WarningLevel>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="System" />
@@ -42,9 +44,16 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="Brightness.cs" />
+    <Compile Include="BrightnessController.cs" />
+    <Compile Include="ColorBrightnessSlider.cs" />
+    <Compile Include="ScreenInfoCard.cs" />
+    <Compile Include="BrightnessForm.cs" />
+    <Compile Include="BrightnessForm.Designer.cs" />
+    <Compile Include="Program.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
   </ItemGroup>
   <ItemGroup>
+    <Content Include="Brightness.ico" />
     <Content Include="LICENSE.txt" />
     <Content Include="README.md" />
   </ItemGroup>
