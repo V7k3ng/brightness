@@ -5,7 +5,7 @@ A simple tool to change the brightness of the screen
 ## Description
 
 I needed a simple way to drop the brightness of one of my screens in my dual screen setup without fiddling with screen controls.
-Its extremely simplistic and could use many improvements, but it's done what I needed it to do so I have not made any of the improvements.
+With the advent of AI I took the opportunity to make it somewhat pretty.
 
 ## Getting Started
 
@@ -20,7 +20,7 @@ Its extremely simplistic and could use many improvements, but it's done what I n
 
 ### Executing program
 
-* Just run the executable on the screen you wish to dim and use the slider. Note the original position is not saved so brightness level will remain after closing
+* Just run the executable, select the screen you want to change and adjust the slider. Note the original position is not saved so brightness level will remain after closing
 
 
 ## Authors
